@@ -1,0 +1,122 @@
+{
+  "username": "DevankU",
+  "shortName": "DEVANK",
+  "fullName": "Devank Upadhyaya",
+  "role": "SDE Intern @ Michelin",
+  "location": "Pune, Maharashtra",
+  "avatar": "profile/avatar.jpg",
+  "about": [
+    {
+      "message": "SDE Intern @ Michelin — engineering production software systems",
+      "date": "now"
+    },
+    {
+      "message": "building Crowd Safety & Drone Response AI (Rs. 1.5L SIU Grant)",
+      "date": "Mar 2026"
+    },
+    {
+      "message": "built Nyaya Setu — Agentic Legal RAG with ColBERT, Qdrant & Neo4j",
+      "date": "Dec 2025"
+    },
+    {
+      "message": "shipped SAGE safe-navigation & Arogya Mitra multilingual health AI",
+      "date": "2025"
+    },
+    {
+      "message": "Research Intern @ SCAAI — ONNX audio ML pipelines (95% AudioSet acc)",
+      "date": "2024-26"
+    },
+    {
+      "message": "init: B.Tech CSE @ Symbiosis Institute of Technology, Pune",
+      "date": "2023"
+    }
+  ],
+  "stack": [
+    { "name": "Python", "icon": "python" },
+    { "name": "TypeScript", "icon": "typescript" },
+    { "name": "JavaScript", "icon": "javascript" },
+    { "name": "Kotlin", "icon": "kotlin" },
+    { "name": "C++", "icon": "cplusplus" },
+    { "name": "PyTorch", "icon": "pytorch" },
+    { "name": "Next.js", "icon": "nextdotjs" },
+    { "name": "React", "icon": "react" },
+    { "name": "FastAPI", "icon": "fastapi" },
+    { "name": "LangChain", "icon": "langchain" },
+    { "name": "Hugging Face", "icon": "huggingface" },
+    { "name": "OpenCV", "icon": "opencv" },
+    { "name": "PostgreSQL", "icon": "postgresql" },
+    { "name": "Neo4j", "icon": "neo4j" },
+    { "name": "Docker", "icon": "docker" },
+    { "name": "Git", "icon": "git" }
+  ],
+  "projects": [
+    {
+      "name": "Crowd Safety & Drone AI",
+      "description": "Real-time crowd density (P2PNet + Graph TFT) & SAC RL drone dispersion via MCP. Rs. 1.5L SIU Grant.",
+      "language": "Python",
+      "tags": ["PyTorch", "RL · SAC", "MCP"]
+    },
+    {
+      "name": "Nyaya Setu",
+      "description": "Agentic legal RAG compressing 4,000+ pages into atomic propositions with ColBERT & Neo4j (82% acc).",
+      "language": "Python",
+      "tags": ["Agentic RAG", "LangGraph", "Neo4j"]
+    },
+    {
+      "name": "SAGE Safe-Navigation",
+      "description": "24h LLM crime-extraction pipeline feeding PostGIS & custom Valhalla risk-cost routing with Llama SOS.",
+      "language": "Python",
+      "tags": ["PostGIS", "Valhalla", "Docker"]
+    },
+    {
+      "name": "Arogya Mitra",
+      "description": "Multilingual medical triage (5 languages) using fine-tuned Llama-Vision, Qwen-0.5B GRPO & webcam PPG.",
+      "language": "Python",
+      "tags": ["PyTorch", "GRPO", "FastAPI"]
+    }
+  ],
+  "links": [
+    {
+      "label": "GitHub",
+      "handle": "@DevankU",
+      "url": "https://github.com/DevankU",
+      "icon": "github"
+    },
+    {
+      "label": "LinkedIn",
+      "handle": "devankupadhyaya",
+      "url": "https://linkedin.com/in/devankupadhyaya",
+      "icon": "linkedin"
+    },
+    {
+      "label": "Hugging Face",
+      "handle": "devank2000",
+      "url": "https://huggingface.co/devank2000",
+      "icon": "huggingface"
+    },
+    {
+      "label": "Email",
+      "handle": "devankupadhyaya@gmail.com",
+      "url": "mailto:devankupadhyaya@gmail.com",
+      "icon": "gmail"
+    }
+  ],
+  "theme": {
+    "light": {
+      "cardBg": "#FBF3EC",
+      "border": "#EAD3CC",
+      "text": "#1E0B0C",
+      "secondary": "#7A5E5A",
+      "tileBg": "#F5EAE1",
+      "squares": ["#F1E2DD", "#F7C6BF", "#F08A80", "#E1141A", "#9A0B10"]
+    },
+    "dark": {
+      "cardBg": "#140A0B",
+      "border": "#2E1A1C",
+      "text": "#FBF3EC",
+      "secondary": "#A98F8B",
+      "tileBg": "#1C0E10",
+      "squares": ["#24100F", "#5A0D12", "#9A1218", "#E1141A", "#FF5A5E"]
+    }
+  }
+}
