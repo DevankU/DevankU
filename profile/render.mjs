@@ -1,7 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import sharp from 'sharp';
 import * as simpleIcons from 'simple-icons';
 import subsetFont from 'subset-font';
 
@@ -10,6 +9,7 @@ const ROOT = path.resolve(__dirname, '..');
 const CONFIG_PATH = path.join(__dirname, 'config.json');
 const DATA_PATH = path.join(__dirname, 'data', 'github.json');
 const CARDS_DIR = path.join(__dirname, 'cards');
+const YEARS_DIR = path.join(__dirname, 'years');
 const PREVIEW_PATH = path.join(__dirname, 'preview.html');
 const README_PATH = path.join(ROOT, 'README.md');
 
@@ -113,7 +113,6 @@ function getIconData(slug, mode, theme) {
   const si = simpleIcons[key];
   const icon = si ? { hex: si.hex, path: si.path } : FALLBACK_ICONS[slug.toLowerCase()];
   if (!icon) {
-    // Simple generic terminal-square line icon fallback
     return {
       color: theme.text,
       path: 'M4 4h16v16H4V4zm3 4v8h10V8H7zm2 2h6v4H9v-4z',
@@ -144,22 +143,24 @@ function wrapText(text, maxChars) {
   return lines;
 }
 
-function getSampleData() {
+function makeSampleYearCalendar(year) {
   const weeks = [];
-  const rand = seededRandom(42026);
-  const today = new Date('2026-12-15T00:00:00Z');
-  const totalDays = 52 * 7;
-  const startDate = new Date(today.getTime() - (totalDays - 1) * 86400000);
+  const rand = seededRandom(42026 + year * 97);
+  const startDate = new Date(`${year}-01-01T00:00:00Z`);
+  const endDate = new Date(`${year}-12-31T00:00:00Z`);
+  const totalDays = Math.round((endDate - startDate) / 86400000) + 1;
 
-  let flat = [];
+  const flat = [];
+  const streakLen = 10 + (year % 7) * 2;
+  const streakStartIdx = 140 + (year % 5) * 20;
+
   for (let i = 0; i < totalDays; i++) {
     const d = new Date(startDate.getTime() + i * 86400000);
     const iso = d.toISOString().slice(0, 10);
     const r = rand();
-    // Create a realistic 19-day streak around weeks 30-32 and an active 6-day current streak
     let count = 0;
-    if (i >= 215 && i <= 233) count = 4 + Math.floor(r * 7);
-    else if (i >= totalDays - 6) count = 2 + Math.floor(r * 5);
+    if (i >= streakStartIdx && i < streakStartIdx + streakLen) count = 4 + Math.floor(r * 7);
+    else if (i >= totalDays - 5) count = 2 + Math.floor(r * 4);
     else if (r > 0.72) count = 5 + Math.floor(r * 6);
     else if (r > 0.52) count = 2 + Math.floor(r * 3);
     else if (r > 0.38) count = 1;
@@ -167,12 +168,39 @@ function getSampleData() {
     flat.push({ date: iso, count, level });
   }
 
-  for (let w = 0; w < 52; w++) {
-    weeks.push(flat.slice(w * 7, w * 7 + 7));
+  for (let i = 0; i < flat.length; i += 7) {
+    weeks.push(flat.slice(i, i + 7));
+  }
+
+  return {
+    year,
+    totalContributions: flat.reduce((s, d) => s + d.count, 0),
+    weeks,
+    currentStreak: {
+      days: 5,
+      start: flat[flat.length - 5].date,
+      end: flat[flat.length - 1].date,
+    },
+    longestStreak: {
+      days: streakLen,
+      start: flat[streakStartIdx].date,
+      end: flat[streakStartIdx + streakLen - 1].date,
+    },
+  };
+}
+
+function getSampleData() {
+  const currentYear = new Date().getUTCFullYear();
+  const createdYear = 2023;
+  const years = {};
+  for (let y = currentYear; y >= createdYear; y--) {
+    years[String(y)] = makeSampleYearCalendar(y);
   }
 
   return {
     isSample: true,
+    createdYear,
+    currentYear,
     followers: 12,
     stats: {
       commits: 412,
@@ -181,12 +209,8 @@ function getSampleData() {
       stars: 19,
       repos: 28,
     },
-    calendar: {
-      totalContributions: flat.reduce((s, d) => s + d.count, 0),
-      weeks,
-      currentStreak: { days: 6, start: flat[totalDays - 6].date, end: flat[totalDays - 1].date },
-      longestStreak: { days: 19, start: flat[215].date, end: flat[233].date },
-    },
+    calendar: years[String(currentYear)],
+    years,
     languages: [
       { name: 'Python', percent: 44 },
       { name: 'TypeScript', percent: 26 },
@@ -206,54 +230,6 @@ async function loadData() {
   } catch {
     return getSampleData();
   }
-}
-
-async function loadAvatarGrid(avatarPath) {
-  const size = 40;
-  const { data } = await sharp(avatarPath)
-    .resize(size, size, { fit: 'cover', position: 'center' })
-    .removeAlpha()
-    .raw()
-    .toBuffer({ resolveWithObject: true });
-
-  const grid = [];
-  for (let r = 0; r < size; r++) {
-    const row = [];
-    for (let c = 0; c < size; c++) {
-      const idx = (r * size + c) * 3;
-      const R = data[idx];
-      const G = data[idx + 1];
-      const B = data[idx + 2];
-      const lum = 0.299 * R + 0.587 * G + 0.114 * B;
-      const chroma = Math.max(R, G, B) - Math.min(R, G, B);
-      // Pure white background + neutral gray anti-aliased fringe -> empty square (-1)
-      if (lum >= 232 || (lum >= 185 && chroma < 24)) {
-        row.push(-1);
-      } else {
-        // Map lum [0..231] into 7 shade bins [0..6] (0 = darkest, 6 = brightest)
-        const bin = Math.min(6, Math.max(0, Math.floor((lum / 232) * 7)));
-        row.push(bin);
-      }
-    }
-    grid.push(row);
-  }
-
-  // Soften bright anti-aliased fringe pixels bordering the white background on the head/hair
-  const smoothed = grid.map((row) => [...row]);
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      if (grid[r][c] === -1) continue;
-      const touchesBg =
-        (r > 0 && grid[r - 1][c] === -1) ||
-        (r < size - 1 && grid[r + 1][c] === -1) ||
-        (c > 0 && grid[r][c - 1] === -1) ||
-        (c < size - 1 && grid[r][c + 1] === -1);
-      if (touchesBg && grid[r][c] >= 4) {
-        smoothed[r][c] = 2;
-      }
-    }
-  }
-  return smoothed;
 }
 
 function buildNameBitmap(text) {
@@ -312,9 +288,6 @@ async function wrapSvg({ width, height, fontBuffers, textUsed, extraCss, body, t
         transform: none !important;
         stroke-dashoffset: 0 !important;
       }
-      .anim-hide-static {
-        opacity: 0 !important;
-      }
     }
   </style>
   ${body}
@@ -341,58 +314,37 @@ function cardHeader(title, subtitle, width, theme, isSample = false) {
   `;
 }
 
-// 1. HEADER CARD (1280 x 420)
-async function renderHeaderCard({ config, avatarGrid, mode, theme, fontBuffers }) {
+// 1. HEADER CARD (1280 x 384) — full-width name grid only
+async function renderHeaderCard({ config, mode, theme, fontBuffers }) {
   const width = 1280;
-  const height = 420;
-  const darkFaceShades = ['#3B070B', '#5A0D12', '#7E1016', '#A81219', '#D1141B', '#EB3439', '#FF666A'];
-  const lightFaceShades = ['#6E060A', '#8E0A10', '#B31016', '#D91920', '#E8534E', '#F28B82', '#F7C6BF'];
-  const faceShades = mode === 'dark' ? darkFaceShades : lightFaceShades;
+  const height = 384;
 
-  // Avatar 40x40 grid on left
-  const avX0 = 32;
-  const avY0 = 26;
-  const avPitch = 9.2;
-  const avSize = 7.6;
-  let avatarRects = '';
-  for (let r = 0; r < 40; r++) {
-    for (let c = 0; c < 40; c++) {
-      const bin = avatarGrid[r][c];
-      const fill = bin === -1 ? theme.squares[0] : faceShades[bin];
-      const x = (avX0 + c * avPitch).toFixed(1);
-      const y = (avY0 + r * avPitch).toFixed(1);
-      const delay = (r * 0.025 + c * 0.025).toFixed(2);
-      avatarRects += `<rect class="av-sq" style="animation-delay:${delay}s" x="${x}" y="${y}" width="${avSize}" height="${avSize}" rx="1.8" fill="${fill}"/>`;
-    }
-  }
-
-  // Name 5x7 pixel font on right
   const bitmap = buildNameBitmap(config.shortName);
-  const cols = bitmap[0].length + 4; // 2-col pad each side
+  const cols = bitmap[0].length + 8; // 4-col pad each side
   const rows = 9; // 1-row pad top/bottom
-  const areaX = 432;
-  const areaW = 816;
+  const areaX = 48;
+  const areaW = width - areaX * 2;
   const pitch = Math.floor(areaW / cols);
-  const sqSize = Math.max(10, pitch - 3.5);
+  const sqSize = Math.max(12, pitch - 4.5);
   const gridW = cols * pitch;
   const startX = areaX + Math.floor((areaW - gridW) / 2);
-  const startY = 38;
+  const startY = 34;
   const rand = seededRandom(9911);
   const nameFill = mode === 'dark' ? '#FF3B41' : '#E1141A';
 
   let nameRects = '';
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      const inBitmap = r >= 1 && r <= 7 && c >= 2 && c < cols - 2 && bitmap[r - 1][c - 2] === 1;
+      const inBitmap = r >= 1 && r <= 7 && c >= 4 && c < cols - 4 && bitmap[r - 1][c - 4] === 1;
       const x = startX + c * pitch;
       const y = startY + r * pitch;
-      const colDelay = (c * 0.035).toFixed(2);
+      const colDelay = (c * 0.032).toFixed(2);
       if (inBitmap) {
-        nameRects += `<rect class="nm-bg" x="${x}" y="${y}" width="${sqSize}" height="${sqSize}" rx="3.2" fill="${theme.squares[0]}"/>`;
-        nameRects += `<rect class="nm-on" style="animation-delay:${colDelay}s" x="${x}" y="${y}" width="${sqSize}" height="${sqSize}" rx="3.2" fill="${nameFill}"/>`;
+        nameRects += `<rect class="nm-bg" x="${x}" y="${y}" width="${sqSize}" height="${sqSize}" rx="4" fill="${theme.squares[0]}"/>`;
+        nameRects += `<rect class="nm-on" style="animation-delay:${colDelay}s" x="${x}" y="${y}" width="${sqSize}" height="${sqSize}" rx="4" fill="${nameFill}"/>`;
       } else {
         const randShade = rand() > 0.72 ? theme.squares[1] : theme.squares[0];
-        nameRects += `<rect class="nm-rnd" style="animation-delay:${(rand() * 0.8).toFixed(2)}s" x="${x}" y="${y}" width="${sqSize}" height="${sqSize}" rx="3.2" fill="${randShade}"/>`;
+        nameRects += `<rect class="nm-rnd" style="animation-delay:${(rand() * 0.8).toFixed(2)}s" x="${x}" y="${y}" width="${sqSize}" height="${sqSize}" rx="4" fill="${randShade}"/>`;
       }
     }
   }
@@ -401,24 +353,9 @@ async function renderHeaderCard({ config, avatarGrid, mode, theme, fontBuffers }
   const textUsed = `${config.role}${config.location}${config.shortName}`;
 
   const extraCss = `
-    .av-sq {
-      animation: sqBuild 12s ease-out infinite;
-    }
-    .nm-rnd {
-      animation: rndGrid 12s ease-in-out infinite;
-    }
-    .nm-on {
-      animation: letterBuild 12s ease-out infinite;
-    }
-    .hdr-meta {
-      animation: metaReveal 12s ease-out infinite;
-    }
-    @keyframes sqBuild {
-      0% { opacity: 0; transform: scale(0.4); }
-      4% { opacity: 1; transform: scale(1); }
-      86% { opacity: 1; transform: scale(1); }
-      93%, 100% { opacity: 0; transform: scale(0.7); }
-    }
+    .nm-rnd { animation: rndGrid 12s ease-in-out infinite; }
+    .nm-on { animation: letterBuild 12s ease-out infinite; }
+    .hdr-meta { animation: metaReveal 12s ease-out infinite; }
     @keyframes rndGrid {
       0%, 10% { opacity: 0.9; }
       22%, 86% { opacity: 0.45; }
@@ -441,12 +378,11 @@ async function renderHeaderCard({ config, avatarGrid, mode, theme, fontBuffers }
 
   const body = `
     ${cardFrame(width, height, theme)}
-    <g>${avatarRects}</g>
     <g>${nameRects}</g>
     <g class="hdr-meta">
-      <text x="${textStartX}" y="328" font-size="23" font-weight="700" fill="${theme.text}">${escapeXml(config.role)}</text>
-      <rect x="${textStartX}" y="352" width="10" height="10" rx="2.5" fill="#E1141A"/>
-      <text x="${textStartX + 18}" y="362" font-size="16" font-weight="400" fill="${theme.secondary}">${escapeXml(config.location)}</text>
+      <text x="${textStartX}" y="318" font-size="23" font-weight="700" fill="${theme.text}">${escapeXml(config.role)}</text>
+      <rect x="${textStartX}" y="340" width="10" height="10" rx="2.5" fill="#E1141A"/>
+      <text x="${textStartX + 18}" y="350" font-size="16" font-weight="400" fill="${theme.secondary}">${escapeXml(config.location)}</text>
     </g>
   `;
 
@@ -461,7 +397,7 @@ async function renderHeaderCard({ config, avatarGrid, mode, theme, fontBuffers }
   });
 }
 
-// 2. ABOUT CARD (1280 x 330)
+// 2. ABOUT CARD
 async function renderAboutCard({ config, mode, theme, fontBuffers }) {
   const width = 1280;
   const rows = config.about.slice(0, 6);
@@ -505,9 +441,7 @@ async function renderAboutCard({ config, mode, theme, fontBuffers }) {
       stroke-dashoffset: 0;
       animation: drawBranch 12s ease-out infinite;
     }
-    .log-row {
-      animation: rowReveal 12s ease-out infinite;
-    }
+    .log-row { animation: rowReveal 12s ease-out infinite; }
     @keyframes drawBranch {
       0% { stroke-dashoffset: ${lineLen}; opacity: 0; }
       3% { opacity: 1; }
@@ -540,7 +474,7 @@ async function renderAboutCard({ config, mode, theme, fontBuffers }) {
   });
 }
 
-// 3. STACK CARD (1280 x 308)
+// 3. STACK CARD
 async function renderStackCard({ config, mode, theme, fontBuffers }) {
   const width = 1280;
   const items = config.stack.slice(0, 16);
@@ -579,9 +513,7 @@ async function renderStackCard({ config, mode, theme, fontBuffers }) {
   });
 
   const extraCss = `
-    .stack-tile {
-      animation: tileFlip 12s ease-out infinite;
-    }
+    .stack-tile { animation: tileFlip 12s ease-out infinite; }
     @keyframes tileFlip {
       0% { opacity: 0; transform: scaleY(0.1) scaleX(0.92); }
       6% { opacity: 1; transform: scaleY(1) scaleX(1); }
@@ -608,7 +540,7 @@ async function renderStackCard({ config, mode, theme, fontBuffers }) {
 }
 
 // 4. STATS CARD (630 x 340)
-async function renderStatsCard({ data, mode, theme, fontBuffers }) {
+async function renderStatsCard({ data, theme, fontBuffers }) {
   const width = 630;
   const height = 340;
   const metrics = [
@@ -653,12 +585,8 @@ async function renderStatsCard({ data, mode, theme, fontBuffers }) {
   });
 
   const extraCss = `
-    .stat-blk {
-      animation: dropBlock 12s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-    }
-    .stat-val {
-      animation: fadeVal 12s ease-out infinite;
-    }
+    .stat-blk { animation: dropBlock 12s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+    .stat-val { animation: fadeVal 12s ease-out infinite; }
     @keyframes dropBlock {
       0% { opacity: 0; transform: translateY(-22px); }
       5% { opacity: 1; transform: translateY(0); }
@@ -701,7 +629,6 @@ async function renderLanguagesCard({ data, mode, theme, fontBuffers }) {
     items.push({ name: 'Other', pct: restPct });
   }
 
-  // Normalize to sum to exactly 100 squares
   let sum = items.reduce((s, i) => s + i.pct, 0) || 100;
   const counts = items.map((i) => Math.round((i.pct / sum) * 100));
   let diff = 100 - counts.reduce((s, c) => s + c, 0);
@@ -753,12 +680,8 @@ async function renderLanguagesCard({ data, mode, theme, fontBuffers }) {
   });
 
   const extraCss = `
-    .lang-sq {
-      animation: langFill 12s ease-out infinite;
-    }
-    .lang-leg {
-      animation: legFade 12s ease-out infinite;
-    }
+    .lang-sq { animation: langFill 12s ease-out infinite; }
+    .lang-leg { animation: legFade 12s ease-out infinite; }
     @keyframes langFill {
       0% { opacity: 0; transform: scale(0.4); }
       4% { opacity: 1; transform: scale(1); }
@@ -790,18 +713,17 @@ async function renderLanguagesCard({ data, mode, theme, fontBuffers }) {
   });
 }
 
-// 6. STREAK CARD (1280 x 330)
-async function renderStreakCard({ data, mode, theme, fontBuffers }) {
+// 6. STREAK CARD (1280 x 330) — works for both rolling 1y and any specific year
+async function renderStreakCard({ cal, yearLabel, isSample, mode, theme, fontBuffers }) {
   const width = 1280;
   const height = 330;
-  const cal = data.calendar;
-  const weeks = cal.weeks.slice(-52);
+  const weeks = cal.weeks.slice(-53);
   const longestStart = cal.longestStreak.start;
   const longestEnd = cal.longestStreak.end;
 
   const gx0 = 38;
   const gy0 = 70;
-  const pitch = 15.8;
+  const pitch = weeks.length > 52 ? 15.5 : 15.8;
   const sqSize = 12.6;
   const streakHighlight = mode === 'dark' ? '#FF5A5E' : '#E1141A';
 
@@ -825,17 +747,19 @@ async function renderStreakCard({ data, mode, theme, fontBuffers }) {
     });
   });
 
-  // Right stats column next to graph
   const panelX = 886;
   const panelW = 356;
   const cards = [
     {
-      title: 'Total Contributions',
+      title: `Total Contributions (${yearLabel})`,
       value: `${cal.totalContributions}`,
-      sub: 'Last 365 days',
+      sub: yearLabel === '1y' ? 'Last 365 days' : `Jan - Dec ${yearLabel}`,
     },
     {
-      title: 'Current Streak',
+      title:
+        yearLabel === '1y' || yearLabel === String(new Date().getUTCFullYear())
+          ? 'Current Streak'
+          : 'Year-End Streak',
       value: `${cal.currentStreak.days} days`,
       sub: cal.currentStreak.start ? `${cal.currentStreak.start} -> ${cal.currentStreak.end}` : 'No active streak',
     },
@@ -846,7 +770,8 @@ async function renderStreakCard({ data, mode, theme, fontBuffers }) {
     },
   ];
 
-  let textUsed = 'streak contributions --1y Sample data ';
+  const subtitle = yearLabel === '1y' ? 'contributions --1y' : `contributions --year ${yearLabel}`;
+  let textUsed = `streak ${subtitle} Sample data Less More `;
   let panelsSvg = '';
   cards.forEach((c, i) => {
     const py = 68 + i * 78;
@@ -862,22 +787,15 @@ async function renderStreakCard({ data, mode, theme, fontBuffers }) {
     `;
   });
 
-  // Bottom bar under calendar showing longest streak badge
   const footerNote = longestStart
-    ? `Longest streak highlighted: ${cal.longestStreak.days} days (${longestStart} to ${longestEnd})`
-    : 'Contribution activity over the past year';
+    ? `Longest streak in ${yearLabel}: ${cal.longestStreak.days} days (${longestStart} to ${longestEnd})`
+    : `Contribution activity in ${yearLabel}`;
   textUsed += footerNote;
 
   const extraCss = `
-    .cal-sq {
-      animation: calIn 12s ease-out infinite;
-    }
-    .streak-sq {
-      animation: streakPop 12s ease-out infinite;
-    }
-    .st-box {
-      animation: boxIn 12s ease-out infinite;
-    }
+    .cal-sq { animation: calIn 12s ease-out infinite; }
+    .streak-sq { animation: streakPop 12s ease-out infinite; }
+    .st-box { animation: boxIn 12s ease-out infinite; }
     @keyframes calIn {
       0% { opacity: 0; transform: scale(0.5); }
       5% { opacity: 1; transform: scale(1); }
@@ -899,16 +817,13 @@ async function renderStreakCard({ data, mode, theme, fontBuffers }) {
 
   const body = `
     ${cardFrame(width, height, theme)}
-    ${cardHeader('streak', 'contributions --1y', width, theme, data.isSample)}
+    ${cardHeader('streak', subtitle, width, theme, isSample)}
     ${gridSvg}
     <text x="38" y="216" font-size="12.5" font-weight="400" fill="${theme.secondary}">${escapeXml(footerNote)}</text>
     <g transform="translate(38, 240)">
       <text x="0" y="14" font-size="11.5" font-weight="400" fill="${theme.secondary}">Less</text>
       ${theme.squares
-        .map(
-          (col, i) =>
-            `<rect x="${40 + i * 18}" y="3" width="13" height="13" rx="2.5" fill="${col}"/>`
-        )
+        .map((col, i) => `<rect x="${40 + i * 18}" y="3" width="13" height="13" rx="2.5" fill="${col}"/>`)
         .join('')}
       <text x="136" y="14" font-size="11.5" font-weight="400" fill="${theme.secondary}">More</text>
     </g>
@@ -922,7 +837,34 @@ async function renderStreakCard({ data, mode, theme, fontBuffers }) {
     textUsed,
     extraCss,
     body,
-    title: 'Contribution Streak',
+    title: `Contribution Streak (${yearLabel})`,
+  });
+}
+
+// 6b. YEAR BUTTON SVG (124 x 44) — GitHub-style year switcher pill
+async function renderYearButtonCard({ year, active, mode, theme, fontBuffers }) {
+  const width = 124;
+  const height = 44;
+  const fill = active ? (mode === 'dark' ? '#E1141A' : '#E1141A') : theme.tileBg;
+  const stroke = active ? (mode === 'dark' ? '#FF5A5E' : '#9A0B10') : theme.border;
+  const textColor = active ? '#FBF3EC' : theme.secondary;
+  const dotColor = active ? '#FBF3EC' : theme.squares[2];
+  const label = String(year);
+
+  const body = `
+    <rect x="1" y="1" width="${width - 2}" height="${height - 2}" rx="10" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>
+    <rect x="20" y="17" width="10" height="10" rx="2.5" fill="${dotColor}"/>
+    <text x="72" y="27.5" text-anchor="middle" font-size="15.5" font-weight="700" fill="${textColor}">${label}</text>
+  `;
+
+  return wrapSvg({
+    width,
+    height,
+    fontBuffers,
+    textUsed: label,
+    extraCss: '',
+    body,
+    title: `Switch contributions to ${label}`,
   });
 }
 
@@ -1148,19 +1090,42 @@ function validateSvg(svg, filename) {
   }
 }
 
-function pictureTag({ baseName, alt, width }) {
+function pictureTag({ prefix, baseName, alt, width }) {
   return `<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="profile/cards/${baseName}-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="profile/cards/${baseName}-light.svg" />
-  <img alt="${escapeXml(alt)}" src="profile/cards/${baseName}-light.svg" width="${width}" />
+  <source media="(prefers-color-scheme: dark)" srcset="${prefix}${baseName}-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="${prefix}${baseName}-light.svg" />
+  <img alt="${escapeXml(alt)}" src="${prefix}${baseName}-light.svg" width="${width}" />
 </picture>`;
 }
 
-function generateReadme(config) {
+function generateProfileMarkdown({ config, years, activeYear, isRoot }) {
+  const prefix = isRoot ? 'profile/cards/' : '../cards/';
+  const latestYear = years[0];
+
+  const yearButtons = years
+    .map((y) => {
+      const state = y === activeYear ? 'active' : 'inactive';
+      const pic = pictureTag({
+        prefix,
+        baseName: `year-${y}-${state}`,
+        alt: `Year ${y}`,
+        width: '124',
+      });
+      const href =
+        y === latestYear
+          ? `https://github.com/${config.username}`
+          : isRoot
+            ? `profile/years/${y}.md`
+            : `${y}.md`;
+      return `<a href="${escapeXml(href)}">\n${pic}\n</a>`;
+    })
+    .join('\n');
+
   const linkTags = config.links
     .slice(0, 4)
     .map((l, i) => {
       const pic = pictureTag({
+        prefix,
         baseName: `link-${i + 1}`,
         alt: `${l.label}: ${l.handle}`,
         width: '23%',
@@ -1173,6 +1138,7 @@ function generateReadme(config) {
     .slice(0, 4)
     .map((p, i) =>
       pictureTag({
+        prefix,
         baseName: `project-${i + 1}`,
         alt: `${p.name} — ${p.description}`,
         width: '49%',
@@ -1181,28 +1147,32 @@ function generateReadme(config) {
     .join('\n');
 
   return `<p align="center">
-${pictureTag({ baseName: 'header', alt: `${config.fullName} — ${config.role}`, width: '100%' })}
+${pictureTag({ prefix, baseName: 'header', alt: `${config.fullName} — ${config.role}`, width: '100%' })}
 </p>
 
 <p align="center">
-${pictureTag({ baseName: 'about', alt: `About ${config.fullName}`, width: '100%' })}
+${pictureTag({ prefix, baseName: 'about', alt: `About ${config.fullName}`, width: '100%' })}
 </p>
 
 <p align="center">
-${pictureTag({ baseName: 'stack', alt: 'Tech Stack', width: '100%' })}
+${pictureTag({ prefix, baseName: 'stack', alt: 'Tech Stack', width: '100%' })}
 </p>
 
 <p align="center">
-${pictureTag({ baseName: 'stats', alt: 'GitHub Stats', width: '49%' })}
-${pictureTag({ baseName: 'languages', alt: 'Most Used Languages', width: '49%' })}
+${pictureTag({ prefix, baseName: 'stats', alt: 'GitHub Stats', width: '49%' })}
+${pictureTag({ prefix, baseName: 'languages', alt: 'Most Used Languages', width: '49%' })}
 </p>
 
 <p align="center">
-${pictureTag({ baseName: 'streak', alt: 'GitHub Contribution Streak', width: '100%' })}
+${pictureTag({ prefix, baseName: `streak-${activeYear}`, alt: `GitHub Contribution Streak (${activeYear})`, width: '100%' })}
 </p>
 
 <p align="center">
-${pictureTag({ baseName: 'projects-heading', alt: 'Featured Projects', width: '100%' })}
+${yearButtons}
+</p>
+
+<p align="center">
+${pictureTag({ prefix, baseName: 'projects-heading', alt: 'Featured Projects', width: '100%' })}
 </p>
 
 <p align="center">
@@ -1214,18 +1184,28 @@ ${linkTags}
 </p>
 
 <p align="center">
-${pictureTag({ baseName: 'footer', alt: 'git push origin main — Everything up-to-date', width: '100%' })}
+${pictureTag({ prefix, baseName: 'footer', alt: 'git push origin main — Everything up-to-date', width: '100%' })}
 </p>
 `;
 }
 
-function generatePreviewHtml(config) {
+function generatePreviewHtml(config, years) {
+  const latestYear = years[0];
   const renderSection = (mode) => {
     const bg = mode === 'dark' ? '#0d1117' : '#ffffff';
     const fg = mode === 'dark' ? '#e6edf3' : '#1f2328';
     const border = mode === 'dark' ? '#30363d' : '#d0d7de';
-    const img = (name, w) =>
-      `<img src="cards/${name}-${mode}.svg" style="width:${w};display:inline-block;vertical-align:top;margin-bottom:8px;" alt="${name}" />`;
+    const img = (name, w, extra = '') =>
+      `<img ${extra} src="cards/${name}-${mode}.svg" style="width:${w};display:inline-block;vertical-align:top;margin-bottom:8px;" alt="${name}" />`;
+
+    const yearBtns = years
+      .map(
+        (y) =>
+          `<button type="button" data-mode="${mode}" data-year="${y}" onclick="selectYear('${mode}', '${y}')" style="background:none;border:none;padding:0;cursor:pointer;">
+            <img id="yr-btn-${mode}-${y}" src="cards/year-${y}-${y === latestYear ? 'active' : 'inactive'}-${mode}.svg" style="width:112px;display:block;" alt="${y}" />
+          </button>`
+      )
+      .join('\n');
 
     const projects = config.projects
       .slice(0, 4)
@@ -1244,7 +1224,8 @@ function generatePreviewHtml(config) {
         ${img('about', '100%')}
         ${img('stack', '100%')}
         <div style="display:flex;justify-content:space-between;gap:1.4%;">${img('stats', '49.3%')}${img('languages', '49.3%')}</div>
-        ${img('streak', '100%')}
+        ${img(`streak-${latestYear}`, '100%', `id="streak-img-${mode}"`)}
+        <div style="display:flex;justify-content:center;gap:10px;margin:2px 0 12px;">${yearBtns}</div>
         ${img('projects-heading', '100%')}
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:1.4%;">${projects}</div>
         <div style="display:flex;justify-content:space-between;gap:1.3%;">${links}</div>
@@ -1261,6 +1242,18 @@ function generatePreviewHtml(config) {
   <style>
     body { margin: 0; padding: 24px; background: #161b22; font-family: system-ui, sans-serif; }
   </style>
+  <script>
+    const YEARS = ${JSON.stringify(years)};
+    function selectYear(mode, year) {
+      document.getElementById('streak-img-' + mode).src = 'cards/streak-' + year + '-' + mode + '.svg';
+      for (const y of YEARS) {
+        const btnImg = document.getElementById('yr-btn-' + mode + '-' + y);
+        if (btnImg) {
+          btnImg.src = 'cards/year-' + y + '-' + (y === year ? 'active' : 'inactive') + '-' + mode + '.svg';
+        }
+      }
+    }
+  </script>
 </head>
 <body>
   ${renderSection('dark')}
@@ -1273,24 +1266,60 @@ function generatePreviewHtml(config) {
 async function main() {
   const config = JSON.parse(await fs.readFile(CONFIG_PATH, 'utf8'));
   const data = await loadData();
-  const avatarGrid = await loadAvatarGrid(path.join(ROOT, config.avatar));
   const fontBuffers = {
     regular: await fs.readFile(FONT_REG_PATH),
     bold: await fs.readFile(FONT_BOLD_PATH),
   };
 
   await fs.mkdir(CARDS_DIR, { recursive: true });
+  await fs.mkdir(YEARS_DIR, { recursive: true });
+
+  const years = Object.keys(data.years || {}).sort((a, b) => Number(b) - Number(a));
+  const latestYear = years[0] || String(new Date().getUTCFullYear());
 
   const outputs = [];
   for (const mode of ['light', 'dark']) {
     const theme = config.theme[mode];
 
-    outputs.push([`header-${mode}.svg`, await renderHeaderCard({ config, avatarGrid, mode, theme, fontBuffers })]);
+    outputs.push([`header-${mode}.svg`, await renderHeaderCard({ config, mode, theme, fontBuffers })]);
     outputs.push([`about-${mode}.svg`, await renderAboutCard({ config, mode, theme, fontBuffers })]);
     outputs.push([`stack-${mode}.svg`, await renderStackCard({ config, mode, theme, fontBuffers })]);
     outputs.push([`stats-${mode}.svg`, await renderStatsCard({ data, mode, theme, fontBuffers })]);
     outputs.push([`languages-${mode}.svg`, await renderLanguagesCard({ data, mode, theme, fontBuffers })]);
-    outputs.push([`streak-${mode}.svg`, await renderStreakCard({ data, mode, theme, fontBuffers })]);
+    outputs.push([
+      `streak-${mode}.svg`,
+      await renderStreakCard({
+        cal: data.calendar,
+        yearLabel: '1y',
+        isSample: data.isSample,
+        mode,
+        theme,
+        fontBuffers,
+      }),
+    ]);
+
+    for (const y of years) {
+      outputs.push([
+        `streak-${y}-${mode}.svg`,
+        await renderStreakCard({
+          cal: data.years[y],
+          yearLabel: y,
+          isSample: data.isSample,
+          mode,
+          theme,
+          fontBuffers,
+        }),
+      ]);
+      outputs.push([
+        `year-${y}-active-${mode}.svg`,
+        await renderYearButtonCard({ year: y, active: true, mode, theme, fontBuffers }),
+      ]);
+      outputs.push([
+        `year-${y}-inactive-${mode}.svg`,
+        await renderYearButtonCard({ year: y, active: false, mode, theme, fontBuffers }),
+      ]);
+    }
+
     outputs.push([`projects-heading-${mode}.svg`, await renderProjectsHeadingCard({ theme, fontBuffers })]);
 
     for (let i = 0; i < Math.min(4, config.projects.length); i++) {
@@ -1315,11 +1344,26 @@ async function main() {
     await fs.writeFile(path.join(CARDS_DIR, filename), svg, 'utf8');
   }
 
-  await fs.writeFile(README_PATH, generateReadme(config), 'utf8');
-  await fs.writeFile(PREVIEW_PATH, generatePreviewHtml(config), 'utf8');
+  await fs.writeFile(
+    README_PATH,
+    generateProfileMarkdown({ config, years, activeYear: latestYear, isRoot: true }),
+    'utf8'
+  );
 
-  console.log(`Rendered ${outputs.length} SVG cards into profile/cards/ (${data.isSample ? 'sample data' : 'live GitHub data'}).`);
-  console.log('Updated README.md and profile/preview.html');
+  for (const y of years) {
+    await fs.writeFile(
+      path.join(YEARS_DIR, `${y}.md`),
+      generateProfileMarkdown({ config, years, activeYear: y, isRoot: false }),
+      'utf8'
+    );
+  }
+
+  await fs.writeFile(PREVIEW_PATH, generatePreviewHtml(config, years), 'utf8');
+
+  console.log(
+    `Rendered ${outputs.length} SVG cards (${years.join(', ')}) into profile/cards/ (${data.isSample ? 'sample data' : 'live GitHub data'}).`
+  );
+  console.log(`Updated README.md, profile/years/{${years.join(',')}}.md, and profile/preview.html`);
 }
 
 main().catch((err) => {

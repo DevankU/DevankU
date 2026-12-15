@@ -41,9 +41,6 @@
         transform: none !important;
         stroke-dashoffset: 0 !important;
       }
-      .anim-hide-static {
-        opacity: 0 !important;
-      }
     }
   </style>
   

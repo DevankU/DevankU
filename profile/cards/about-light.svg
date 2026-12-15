@@ -25,9 +25,7 @@
       stroke-dashoffset: 0;
       animation: drawBranch 12s ease-out infinite;
     }
-    .log-row {
-      animation: rowReveal 12s ease-out infinite;
-    }
+    .log-row { animation: rowReveal 12s ease-out infinite; }
     @keyframes drawBranch {
       0% { stroke-dashoffset: 200; opacity: 0; }
       3% { opacity: 1; }
@@ -48,9 +46,6 @@
         opacity: 1 !important;
         transform: none !important;
         stroke-dashoffset: 0 !important;
-      }
-      .anim-hide-static {
-        opacity: 0 !important;
       }
     }
   </style>

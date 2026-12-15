@@ -8,11 +8,12 @@ const CONFIG_PATH = path.join(__dirname, 'config.json');
 const DATA_DIR = path.join(__dirname, 'data');
 const OUT_PATH = path.join(DATA_DIR, 'github.json');
 
-const QUERY = `
+const OVERVIEW_QUERY = `
 query($login: String!) {
   user(login: $login) {
     login
     name
+    createdAt
     followers {
       totalCount
     }
@@ -46,6 +47,29 @@ query($login: String!) {
               name
               color
             }
+          }
+        }
+      }
+    }
+  }
+}
+`;
+
+const YEAR_QUERY = `
+query($login: String!, $from: DateTime!, $to: DateTime!) {
+  user(login: $login) {
+    contributionsCollection(from: $from, to: $to) {
+      totalCommitContributions
+      restrictedContributionsCount
+      totalPullRequestContributions
+      totalIssueContributions
+      contributionCalendar {
+        totalContributions
+        weeks {
+          contributionDays {
+            date
+            contributionCount
+            contributionLevel
           }
         }
       }
@@ -88,7 +112,6 @@ function computeStreaks(days) {
 
   let current = { days: 0, start: null, end: null };
   let idx = days.length - 1;
-  // Allow today to be 0 if yesterday had contributions
   if (idx >= 0 && days[idx].count === 0 && idx > 0 && days[idx - 1].count > 0) {
     idx -= 1;
   }
@@ -102,16 +125,7 @@ function computeStreaks(days) {
   return { current, longest };
 }
 
-async function main() {
-  const token = process.env.GITHUB_TOKEN?.trim();
-  if (!token) {
-    console.log('No GITHUB_TOKEN found; skipping GitHub API fetch (render.mjs will use sample data).');
-    process.exit(0);
-  }
-
-  const config = JSON.parse(await fs.readFile(CONFIG_PATH, 'utf8'));
-  const username = config.username;
-
+async function runGraphQL(token, username, query, variables) {
   const res = await fetch('https://api.github.com/graphql', {
     method: 'POST',
     headers: {
@@ -119,7 +133,7 @@ async function main() {
       'Content-Type': 'application/json',
       'User-Agent': `${username}-profile-cards`,
     },
-    body: JSON.stringify({ query: QUERY, variables: { login: username } }),
+    body: JSON.stringify({ query, variables }),
   });
 
   if (!res.ok) {
@@ -131,13 +145,10 @@ async function main() {
   if (json.errors?.length) {
     throw new Error(`GitHub GraphQL returned errors: ${JSON.stringify(json.errors)}`);
   }
+  return json.data;
+}
 
-  const user = json.data?.user;
-  if (!user) {
-    throw new Error(`GitHub user "${username}" not found.`);
-  }
-
-  const cc = user.contributionsCollection;
+function formatCalendar(cc) {
   const weeks = cc.contributionCalendar.weeks.map((w) =>
     w.contributionDays.map((d) => ({
       date: d.date,
@@ -147,7 +158,31 @@ async function main() {
   );
   const flatDays = weeks.flat();
   const streaks = computeStreaks(flatDays);
+  return {
+    totalContributions: cc.contributionCalendar.totalContributions,
+    weeks,
+    currentStreak: streaks.current,
+    longestStreak: streaks.longest,
+  };
+}
 
+async function main() {
+  const token = process.env.GITHUB_TOKEN?.trim();
+  if (!token) {
+    console.log('No GITHUB_TOKEN found; skipping GitHub API fetch (render.mjs will use sample data).');
+    process.exit(0);
+  }
+
+  const config = JSON.parse(await fs.readFile(CONFIG_PATH, 'utf8'));
+  const username = config.username;
+
+  const overview = await runGraphQL(token, username, OVERVIEW_QUERY, { login: username });
+  const user = overview?.user;
+  if (!user) {
+    throw new Error(`GitHub user "${username}" not found.`);
+  }
+
+  const cc = user.contributionsCollection;
   const repoNodes = user.repositories.nodes || [];
   const stars = repoNodes.reduce((sum, r) => sum + (r.stargazerCount || 0), 0);
 
@@ -171,9 +206,33 @@ async function main() {
       color: l.color,
     }));
 
+  const createdYear = new Date(user.createdAt).getUTCFullYear();
+  const currentYear = new Date().getUTCFullYear();
+  const years = {};
+
+  for (let year = currentYear; year >= createdYear; year--) {
+    const from = `${year}-01-01T00:00:00Z`;
+    const to = `${year}-12-31T23:59:59Z`;
+    const yearData = await runGraphQL(token, username, YEAR_QUERY, { login: username, from, to });
+    const ycc = yearData?.user?.contributionsCollection;
+    if (ycc) {
+      years[String(year)] = {
+        year,
+        ...formatCalendar(ycc),
+        stats: {
+          commits: (ycc.totalCommitContributions || 0) + (ycc.restrictedContributionsCount || 0),
+          prs: ycc.totalPullRequestContributions || 0,
+          issues: ycc.totalIssueContributions || 0,
+        },
+      };
+    }
+  }
+
   const payload = {
     fetchedAt: new Date().toISOString(),
     username: user.login,
+    createdYear,
+    currentYear,
     followers: user.followers.totalCount,
     stats: {
       commits: (cc.totalCommitContributions || 0) + (cc.restrictedContributionsCount || 0),
@@ -182,18 +241,14 @@ async function main() {
       stars,
       repos: user.repositories.totalCount || repoNodes.length,
     },
-    calendar: {
-      totalContributions: cc.contributionCalendar.totalContributions,
-      weeks,
-      currentStreak: streaks.current,
-      longestStreak: streaks.longest,
-    },
+    calendar: formatCalendar(cc),
+    years,
     languages,
   };
 
   await fs.mkdir(DATA_DIR, { recursive: true });
   await fs.writeFile(OUT_PATH, JSON.stringify(payload, null, 2), 'utf8');
-  console.log(`Saved GitHub profile data to ${path.relative(ROOT, OUT_PATH)}`);
+  console.log(`Saved GitHub profile data (${Object.keys(years).join(', ')}) to ${path.relative(ROOT, OUT_PATH)}`);
 }
 
 main().catch((err) => {

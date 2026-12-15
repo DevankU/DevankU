@@ -10,6 +10,7 @@ on:
     paths:
       - 'profile/**'
       - '!profile/cards/**'
+      - '!profile/years/**'
       - '.github/workflows/profile-cards.yml'
       - 'package.json'
       - 'package-lock.json'
@@ -51,7 +52,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add profile/cards README.md
+          git add profile/cards profile/years README.md
           if git diff --cached --quiet; then
             echo "No changes to commit."
           else

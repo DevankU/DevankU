@@ -20,9 +20,7 @@
       shape-rendering: geometricPrecision;
     }
     
-    .stack-tile {
-      animation: tileFlip 12s ease-out infinite;
-    }
+    .stack-tile { animation: tileFlip 12s ease-out infinite; }
     @keyframes tileFlip {
       0% { opacity: 0; transform: scaleY(0.1) scaleX(0.92); }
       6% { opacity: 1; transform: scaleY(1) scaleX(1); }
@@ -37,9 +35,6 @@
         opacity: 1 !important;
         transform: none !important;
         stroke-dashoffset: 0 !important;
-      }
-      .anim-hide-static {
-        opacity: 0 !important;
       }
     }
   </style>
