@@ -37,18 +37,25 @@
 
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="profile/cards/streak-2026-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="profile/cards/streak-2026-light.svg" />
-  <img alt="GitHub Contribution Streak (2026)" src="profile/cards/streak-2026-light.svg" width="100%" />
+  <source media="(prefers-color-scheme: dark)" srcset="profile/cards/streak-2027-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="profile/cards/streak-2027-light.svg" />
+  <img alt="GitHub Contribution Streak (2027)" src="profile/cards/streak-2027-light.svg" width="100%" />
 </picture>
 </p>
 
 <p align="center">
 <a href="https://github.com/DevankU">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="profile/cards/year-2026-active-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="profile/cards/year-2026-active-light.svg" />
-  <img alt="Year 2026" src="profile/cards/year-2026-active-light.svg" width="124" />
+  <source media="(prefers-color-scheme: dark)" srcset="profile/cards/year-2027-active-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="profile/cards/year-2027-active-light.svg" />
+  <img alt="Year 2027" src="profile/cards/year-2027-active-light.svg" width="124" />
+</picture>
+</a>
+<a href="profile/years/2026.md">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="profile/cards/year-2026-inactive-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="profile/cards/year-2026-inactive-light.svg" />
+  <img alt="Year 2026" src="profile/cards/year-2026-inactive-light.svg" width="124" />
 </picture>
 </a>
 <a href="profile/years/2025.md">
